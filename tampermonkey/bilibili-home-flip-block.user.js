@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         B站首页卡片翻转与UP屏蔽
 // @namespace    https://github.com/mrchenguozheng/bili-flip
-// @version      1.3.0
+// @version      1.4.0
 // @license      MIT
 // @homepageURL  https://github.com/mrchenguozheng/bili-flip
 // @supportURL   https://github.com/mrchenguozheng/bili-flip/issues
@@ -39,7 +39,7 @@
  *
  * 开关与标记
  *   data-bbm（翻转）与 data-bbm-lock（禁止点击）两套属性互不依赖，
- *   八档：ad / adLock / floor / floorLock / live / liveLock / block / blockLock。
+ *   十档：ad / adLock / floor / floorLock / live / liveLock / block / blockLock / lotto / lottoLock。
  *   用属性而非 class，自己的写入不会触发自己的观察者；URL 带 ?bbm=off 本页全关。
  *
  * 菜单
@@ -68,7 +68,7 @@
  *   导入按白名单校验形状，多一个字段整份拒绝；没有旧格式兼容。
  *
  * 存储与调度
- *   设置单键 bbm:settings（八档布尔，merge 收敛脏值），名单键 bbm:blocked。
+ *   设置单键 bbm:settings（十档布尔，merge 收敛脏值），名单键 bbm:blocked。
  *   全页只保留一个 setTimeout；document.hidden 时任务暂停，切回可见补跑一次；
  *   变更只在卡片相关容器内才排扫描，单个任务抛错不影响其它任务。
  * ============================================================ */
@@ -90,12 +90,13 @@
    * 没在篡改猴里跑时（比如手动贴到控制台），GM API 不存在，
    * 直接退回 DEFAULTS，脚本仍可用
    * ------------------------------------------------------- */
-  /** 每一类的「翻转」与「禁止点击」都是独立一档：八档全部分开 */
+  /** 每一类的「翻转」与「禁止点击」都是独立一档：十档全部分开 */
   const DEFAULTS = {
     ad: true, adLock: true,
     floor: true, floorLock: true,
     live: true, liveLock: true,
     block: true, blockLock: true,
+    lotto: true, lottoLock: true,
   };
   /** 菜单一行 = 「<图标> 类别：当前效果」；关掉就写回正常状态（正常显示 / 可以点击）。
       翻转类生效时行首是方向图标（↕️ 上下 / ↔️ 左右），其余仍用 ✅ / ⬜ */
@@ -108,6 +109,8 @@
     liveLock: { name: '首页直播位', effect: '禁止点击', off: '可以点击' },
     block: { name: '首页屏蔽UP主', effect: '左右翻转', off: '正常显示', icon: '↔️' },
     blockLock: { name: '首页屏蔽UP主', effect: '禁止点击', off: '可以点击' },
+    lotto: { name: '首页彩票题材', effect: '左右翻转', off: '正常显示', icon: '↔️' },
+    lottoLock: { name: '首页彩票题材', effect: '禁止点击', off: '可以点击' },
   };
   const KEY = 'bbm:settings';
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
@@ -136,6 +139,8 @@
       liveLock: asBool(r.liveLock, DEFAULTS.liveLock),
       block: asBool(r.block, DEFAULTS.block),
       blockLock: asBool(r.blockLock, DEFAULTS.blockLock),
+      lotto: asBool(r.lotto, DEFAULTS.lotto),
+      lottoLock: asBool(r.lottoLock, DEFAULTS.lottoLock),
     };
   }
 
@@ -382,6 +387,7 @@
   let hitsAd = new Set();
   let hitsFlip = new Set();
   let hitsBlock = new Set();
+  let hitsLotto = new Set();
 
   /* ---- 诊断（只给维护者看：菜单里一行状态，控制台只认调试参数） ---- */
   let shapeHits = 0; // 本轮靠形状兜底认出的卡片数
@@ -389,16 +395,18 @@
   let diagKey = ''; // 上一轮诊断结论，变了才重画菜单
   let menuDirty = false; // 诊断结论或计数变了，等下一次心跳重画菜单
   let flipSets = { live: new Set(), floor: new Set() }; // 上一轮收集到的直播 / 推荐位卡片，给菜单计数用
-  let statKey = ''; // 上一轮八档计数拼成的串，变了才重画菜单
+  let statKey = ''; // 上一轮十档计数拼成的串，变了才重画菜单
   /* ?bbm=debug 时才填：每类最多 3 个样本的结构指纹（tag + class，不含任何文字），
      用来判断改版后命中的是哪一层，而不是把用户看过的标题、BV 打出来 */
   const DBG_MAX = 3;
-  let dbgSamples = { ad: [], floor: [], live: [], block: [] };
+  let dbgSamples = { ad: [], floor: [], live: [], block: [], lotto: [] };
 
   /** opts.flip(el) / opts.lock(el)：逐张卡决定这一轮要翻、要锁，
       不传就按"这一类两项都开"处理（兼容旧调用） */
   function paint(next, kind, opts) {
-    const prev = kind === 'ad' ? hitsAd : kind === 'flip' ? hitsFlip : hitsBlock;
+    const prev = kind === 'ad' ? hitsAd
+      : kind === 'flip' ? hitsFlip
+        : kind === 'lotto' ? hitsLotto : hitsBlock;
     const o = opts || {};
     prev.forEach((el) => {
       // 卡片被复用/移除，或这一类整个关掉 → 恢复原样
@@ -417,6 +425,7 @@
     });
     if (kind === 'ad') hitsAd = next;
     else if (kind === 'flip') hitsFlip = next;
+    else if (kind === 'lotto') hitsLotto = next;
     else hitsBlock = next;
     return next;
   }
@@ -429,6 +438,7 @@
     hitsAd = new Set();
     hitsFlip = new Set();
     hitsBlock = new Set();
+    hitsLotto = new Set();
   }
 
   /* 统一收集：两类卡片合集一次处理。
@@ -562,7 +572,7 @@
   const TAGS = DEFAULT_TAGS.slice(); // 固定表，运行期不再增删
   /** 版本号取管理器读到的 @version，缺失时回落本文件的常量 */
   const SCRIPT_VERSION =
-    (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '1.3.0';
+    (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '1.4.0';
   const TAG_SCHEMA_V = 2; // 标签描述结构的版本，改字段含义或调整标签集合时才 +1
 
   /** 导出用的标签描述：短名 → 显示写法 + 它收编了哪些近义说法。
@@ -788,6 +798,105 @@
           note('block', 'shape', card);
           shapeHits += 1;
         }
+      });
+    }
+    return next;
+  }
+
+  /* ---------------------------------------------------------
+   * 彩票题材：话题档，不是"可疑账号"档
+   * 判定只看卡片上的标题与 UP 名，命中即进档，翻转 + 禁止点击，不隐藏。
+   * 不给发布者身份开豁免：官媒发的中奖新闻、开奖公告、销量数据、反诈提示，
+   * 与彩站号发的杀号预测同一档处理——它们都在把人往"我也能中"上引。
+   * 单字"中"不作条件（中国 / 中心 / 中间 / 中杯），必须是中奖语义 + 金额。
+   * "万"必须三分类，否则 万象 / 万一 / 万达 / 10万平 会把分数搅乱。
+   * ------------------------------------------------------- */
+  const LOTTO_TOPIC =
+    /彩票|双色球|大乐透|刮刮乐|竞彩|排列[三五七]|排三|排五|福彩|体彩|快乐8|任九|六合彩|足彩|彩站|彩民/;
+  // g 必须有：没有 g，"实票+跟单"只会算出第一个，实测漏判
+  const LOTTO_TERM =
+    /杀号|胆码|独胆|独蓝|毒蓝|龙头|凤尾|命中率|漏杀|精准|围蓝|围兰|定胆|大底|缩水|复式|连中|必中|稳赚|包中|上岸|翻倍|实票|跟单|合买|代购|带单|导师|内部/g;
+  // 流水线痕迹：按期号连发、充电解锁、现成资料包
+  const LOTTO_LINE = /第?\s*\d{2,4}\s*期|【(?:公开|免费)资料】|已就绪|已锁定|充电|解锁/;
+  // 账号垂类：标题可以不写彩票，名字就把生意写在脸上
+  const LOTTO_UPBIZ =
+    /说球|彩经|说彩|概率|选号|跟单|锦鲤|彩站|彩民|预测|杀号|胆码|排三|双色|大乐|福彩|体彩|竞彩|彩票/;
+  // 词内"万"：不是金额，扣分；顺序上必须先挖数字万，再找这些固定词
+  const WAN_FIXED =
+    /万象|万一|万达|万豪|万科|万宁|万代|万华|万事|万分|万里|万丈|万千|万物|万众|万全|万幸|万般|万无一失|万里挑一|万紫千红|万马奔腾|万事如意|万万没想到/g;
+  // 数量"万"：人 / 次 / 张 / 平 之类，既不证明金额也不扣分
+  const WAN_QTY =
+    /^(?:人|次|件|套|亩|吨|公里|像素|帧|张|注|台|辆|平|小时|年|粉|播放|条|份)/;
+
+  /** 数字+万：按后接量词判金额万（+1，上限 2）还是数量万（0）；
+      挖空后再由 WAN_FIXED 处理词内万（-1，上限 2），避免"10万一箱"被切成"万一" */
+  function wanScore(text) {
+    let money = 0;
+    let qty = 0;
+    const rest = text.replace(/(\d+(?:\.\d+)?)\s*万/g, (all, num, off, str) => {
+      const tail = str.slice(off + all.length, off + all.length + 2);
+      if (WAN_QTY.test(tail)) { qty += 1; return ' '; }
+      money += 1;
+      return ' ';
+    });
+    const fixed = (rest.match(WAN_FIXED) || []).length;
+    return { money: Math.min(money, 2), qty, neg: Math.min(fixed, 2) };
+  }
+
+  /** 命中即进档：题材词直判；不写题材词的靠加权分凑到 4 分兜底 */
+  function lottoScore(title, up) {
+    const both = title + ' ' + up;
+    let score = 0;
+    const why = [];
+    const topic = LOTTO_TOPIC.test(both);
+    if (topic) why.push('题材');
+    const terms = new Set(both.match(LOTTO_TERM) || []);
+    if (terms.size) {
+      score += Math.min(terms.size * 2, 4);
+      why.push('术语:' + Array.from(terms).join('/'));
+    }
+    if (LOTTO_LINE.test(title)) { score += 1; why.push('流水线'); }
+    if (LOTTO_UPBIZ.test(up)) { score += 3; why.push('账号垂类'); }
+    const w = wanScore(title);
+    if (w.money) { score += w.money; why.push('金额万+' + w.money); }
+    if (w.neg) { score -= w.neg; why.push('词内万-' + w.neg); }
+    return { hit: topic || score >= 4, score, why: why.join(' ') };
+  }
+
+  /** 卡片上的标题与 UP 名：只取这两项，简介/标签在首页拿不到 */
+  function cardTexts(card) {
+    const t = card.querySelector('.bili-video-card__info--tit');
+    const o = card.querySelector('.bili-video-card__info--owner');
+    return {
+      title: txt((t && (t.getAttribute('title') || t.textContent)) || '', 120),
+      up: txt((o && o.textContent) || '', 64),
+    };
+  }
+
+  function collectLottoCards() {
+    const next = new Set();
+    if ((!ENABLE.lotto && !ENABLE.lottoLock) || !isHomeFeed()) return next;
+    const take = (card, how) => {
+      // 一张卡只归一类：已经被广告/推荐/直播/屏蔽 UP 认领的不抢标记，否则两档会互相摘
+      const mark = card.getAttribute(MARK);
+      if (mark && mark !== 'lotto') return;
+      if (isBlocked(cardUid(card))) return; // 名单里已处理的卡不重复计入
+      const s = cardTexts(card);
+      if (!s.title && !s.up) return;
+      const r = lottoScore(s.title, s.up);
+      if (!r.hit) return;
+      next.add(card);
+      note('lotto', how + ' score=' + r.score + ' ' + r.why, card);
+    };
+    document.querySelectorAll(CARD).forEach((card) => take(card, 'class'));
+    if (cardClassMissing()) {
+      // 类名失效：从视频链接爬回卡片，标题与 UP 名的选择器不变
+      document.querySelectorAll(VIDEO_LINK).forEach((a) => {
+        const card = shapeCardFrom(a);
+        if (!card) return;
+        const before = next.size;
+        take(card, 'shape');
+        if (next.size > before) shapeHits += 1;
       });
     }
     return next;
@@ -1363,7 +1472,7 @@
 
   function scan() {
     shapeHits = 0;
-    if (DEBUG) dbgSamples = { ad: [], floor: [], live: [], block: [] };
+    if (DEBUG) dbgSamples = { ad: [], floor: [], live: [], block: [], lotto: [] };
     paint(collectAdCards(), 'ad', {
       flip: () => !!ENABLE.ad,
       lock: () => !!ENABLE.adLock,
@@ -1379,13 +1488,18 @@
       flip: () => !!ENABLE.block,
       lock: () => !!ENABLE.blockLock,
     });
+    // 彩票题材放最后：它要读 MARK 判断这张卡有没有被别的档认领，先跑它就会抢标记
+    paint(collectLottoCards(), 'lotto', {
+      flip: () => !!ENABLE.lotto,
+      lock: () => !!ENABLE.lottoLock,
+    });
 
     /* 诊断：类名还认不认得出卡片、兜底有没有上阵。
        结论只在变化时重画菜单，平时一行都不画。 */
     if (shapeHits > 0) shapeEver = true;
     const key = diagState();
     if (key !== diagKey) { diagKey = key; menuDirty = true; }
-    // 八档各自的命中数变了也要重画（菜单行里写着「本页 N 张」，不重画就一直是开机那一刻的数）
+    // 十档各自的命中数变了也要重画（菜单行里写着「本页 N 张」，不重画就一直是开机那一刻的数）
     const stats = statKeyNow();
     if (stats !== statKey) { statKey = stats; menuDirty = true; }
     if (DEBUG) {
@@ -1397,12 +1511,14 @@
         推荐位命中: countOf('floor'),
         直播位命中: countOf('live'),
         屏蔽UP命中: countOf('block'),
+        彩票题材命中: countOf('lotto'),
         // 结构指纹：只有 tag + class，样本上限 3；用来对照改版前后命中的是哪一层
         指纹: {
           广告: dbgSamples.ad.join(' | '),
           推荐位: dbgSamples.floor.join(' | '),
           直播位: dbgSamples.live.join(' | '),
           屏蔽UP: dbgSamples.block.join(' | '),
+          彩票题材: dbgSamples.lotto.join(' | '),
         },
       });
     }
@@ -1422,10 +1538,12 @@
     if (k === 'liveLock') return pick(flipSets.live, locked);
     if (k === 'block') return pick(hitsBlock, (el) => marked(el, 'block'));
     if (k === 'blockLock') return pick(hitsBlock, locked);
+    if (k === 'lotto') return pick(hitsLotto, (el) => marked(el, 'lotto'));
+    if (k === 'lottoLock') return pick(hitsLotto, locked);
     return 0;
   }
 
-  /** 八档计数拼一行，用来判断菜单要不要重画 */
+  /** 十档计数拼一行，用来判断菜单要不要重画 */
   function statKeyNow() {
     return Object.keys(DEFAULTS).map(countOf).join(',');
   }
@@ -1532,7 +1650,7 @@
     }
     const reg = (label, fn) => MENU_IDS.push(GM_registerMenuCommand(label, fn));
 
-    // A. 卡片开关（八档）：一行只说当前效果 + 本页命中几张，点一下切到另一状态
+    // A. 卡片开关（十档）：一行只说当前效果 + 本页命中几张，点一下切到另一状态
     Object.keys(DEFAULTS).forEach((k) => {
       const item = LABELS[k];
       reg(switchLabel(item.name, !!ENABLE[k], item.effect, item.off, item.icon, countOf(k)), () => toggle(k));
@@ -1634,7 +1752,7 @@
       '}' +
       /* ---- 推荐位/直播卡片/屏蔽名单卡片：整张卡左右翻转 ---- */
       /* 整卡一起翻，卡片内部布局会镜像（角标从右移到左），最直观 */
-      '[' + MARK + '="flip"],[' + MARK + '="block"]{' +
+      '[' + MARK + '="flip"],[' + MARK + '="block"],[' + MARK + '="lotto"]{' +
       'transform:scaleX(-1) !important;' +
       'transform-origin:center !important;' +
       '}' +
