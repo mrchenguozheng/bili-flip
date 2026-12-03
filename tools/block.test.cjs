@@ -160,16 +160,33 @@ const CARD = (uid, name) =>
       L('1009', '耿耿于怀的冷酷', '再自己买几单，不中，以后选择跟单算了') + // 单术语，不足 4 分
       L('1010', '路人甲', '万一中了呢') +                    // 词内万，无题材
       '</body>';
-    const env = boot({ url: 'https://www.bilibili.com/', html, store: {} });
+    const store = {};
+    const env = boot({ url: 'https://www.bilibili.com/', html, store });
     await sleep(200);
     const cards = env.win.document.querySelectorAll('.bili-video-card');
     const attrs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
       .map((i) => (cards[i].getAttribute('data-bbm') || '') + '/' + (cards[i].getAttribute('data-bbm-lock') || ''));
     log(attrs.every((v) => v === '/'), '彩票题材不改任何卡片的属性', attrs.join(','));
-    log(!!env.menu(/^🎯 彩票题材候选：本页 6 张（只统计，不处理）$/), '菜单只报候选数，共 6 张',
+    log(!!env.menu(/^🎯 彩票题材候选：本页 6 张（只统计，不自动处理）$/), '菜单只报候选数，共 6 张',
       (env.menu(/彩票题材候选/) || {}).label);
     log(!env.menu(/首页彩票题材：/), '没有彩票题材的翻转 / 禁点开关');
     log(!env.menu(/^✅ 首页彩票题材/), '菜单里彩票题材不可点成任何处理动作');
+
+    // 手动屏蔽：候选逐条列出，点哪条才屏哪个；不点名单一直是空的
+    const rows = env.menus.filter((x) => /^🚫 屏蔽彩票候选 /.test(x.label));
+    log(rows.length === 6, '每个候选一行手动屏蔽入口', rows.length + '');
+    log(/^🚫 屏蔽彩票候选 1\/6：冀时新闻 《刮刮乐中了100万》$/.test(rows[0].label), '候选行写 UP 名与标题',
+      rows[0] && rows[0].label);
+    log((store['bbm:blocked'] || []).length === 0, '光扫不点，名单一条都不写');
+    rows[0].fn();
+    const bl = store['bbm:blocked'] || [];
+    log(bl.length === 1 && bl[0].uid === '1001', '点第一条只把那个 UP 加进名单', JSON.stringify(bl));
+    log((bl[0] || {}).tags && bl[0].tags.length === 0, '手动屏蔽默认不编理由', JSON.stringify((bl[0] || {}).tags));
+    log(/^已加入首页屏蔽名单：冀时新闻/.test(env.alerts[env.alerts.length - 1] || ''), '点完说清了加的是谁',
+      env.alerts[env.alerts.length - 1]);
+    await sleep(200);
+    log(cards[0].getAttribute('data-bbm') === 'block', '被手动屏蔽的卡改走屏蔽名单档', cards[0].getAttribute('data-bbm'));
+    log(!!env.menu(/^🎯 彩票题材候选：本页 5 张（只统计，不自动处理）$/), '屏蔽后候选数减一，不重复计');
 
     // 已在屏蔽名单里的卡不重复计入候选（那张卡本身仍按名单翻转）
     const e2 = boot({
@@ -180,7 +197,7 @@ const CARD = (uid, name) =>
     await sleep(200);
     const c2 = e2.win.document.querySelector('.bili-video-card');
     log(c2.getAttribute('data-bbm') === 'block', '名单里的彩票号只走屏蔽名单', c2.getAttribute('data-bbm'));
-    log(!!e2.menu(/^🎯 彩票题材候选：本页 0 张（只统计，不处理）$/), '不重复统计已屏蔽的卡');
+    log(!!e2.menu(/^🎯 彩票题材候选：本页 0 张（只统计，不自动处理）$/), '不重复统计已屏蔽的卡');
 
     // 调试模式只报数量与分项，不回显标题
     const e6 = boot({

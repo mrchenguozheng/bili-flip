@@ -26,7 +26,7 @@ tampermonkey/
 
 这个脚本处理首页信息流里三类让人不想点开的卡片：带「广告」标记的、推荐位与直播位的、以及你自己屏蔽过的 UP 发布的。广告位整卡上下翻转（倒置会破坏重力与光照线索，比左右翻转更难一眼认出），其余做左右翻转，并可各自选择是否禁止点击。
 
-另有一项**只统计不处理**的彩票题材候选：只在菜单里报本页有多少张，卡片一个属性都不改。
+另有一项**只统计、只手动**的彩票题材候选：菜单里报本页有多少张，并逐条列出可点的「屏蔽彩票候选」；不点就永远不动页面，点了才把那个 UP 加进名单。
 
 它**不下载、不拦截、不改写任何请求**，也不修改 B 站的 DOM 结构：只给卡片加一个 `data-bbm` 属性，由一段 CSS 完成翻转。关掉开关或删掉脚本再刷新，页面就完全回到原样。
 
@@ -68,7 +68,7 @@ https://cdn.jsdelivr.net/gh/mrchenguozheng/bili-flip@1.0.0/tampermonkey/bilibili
 
 ## 使用
 
-入口全部在 Tampermonkey 的菜单里：点浏览器工具栏上的篡改猴图标，选本脚本，菜单项按顺序是八档开关、彩票候选数、UP 行、十项屏蔽理由、名单维护四项。
+入口全部在 Tampermonkey 的菜单里：点浏览器工具栏上的篡改猴图标，选本脚本，菜单项按顺序是八档开关、彩票候选数与手动屏蔽行、UP 行、十项屏蔽理由、名单维护四项。
 
 ### 八档开关
 
@@ -112,7 +112,14 @@ https://cdn.jsdelivr.net/gh/mrchenguozheng/bili-flip@1.0.0/tampermonkey/bilibili
 - **推荐位**：`.floor-title` 文字命中白名单，或模块带 `data-mod="partition_recommend.*"`（按前缀匹配）。
 - **直播位**：`.bili-live-card`，或卡内存在指向 `live.bilibili.com` 的链接。
 - **屏蔽名单**：只按 uid 匹配。
-- **彩票题材（只统计）**：只看卡片上的标题与 UP 名，命中只记数，不给卡片加任何属性、不翻转、不禁点。首页既没有简介也没有标签，凭这两项直接动页面，误伤的会是官媒的正常新闻，代价比收益大。
+- **彩票题材（只统计 + 手动）**：只看卡片上的标题与 UP 名，命中只记数，不给卡片加任何属性、不翻转、不禁点。首页既没有简介也没有标签，凭这两项自动动页面，误伤的会是官媒的正常新闻。
+
+手动路径有两条：
+
+1. 菜单里 `🎯 彩票题材候选：本页 N 张（只统计，不自动处理）` 下面，每条候选一行 `🚫 屏蔽彩票候选 i/N：UP名 《标题》`，点哪条就把哪个 UP 加进名单（默认不带理由），回首页他的卡片走屏蔽档；最多列 8 条，再多就留一句提示去播放页处理。
+2. 点进视频，在播放页菜单里勾「屏蔽理由」，与普通屏蔽完全一样。
+
+卡片被信息流复用（节点不换、内容换掉）时 uid 会对不上，这时点了只提示「重开菜单」，不会拿旧行屏错人。
 
 口径（与回测脚本一致）：
 
@@ -194,14 +201,14 @@ https://cdn.jsdelivr.net/gh/mrchenguozheng/bili-flip@1.0.0/tampermonkey/bilibili
 npm install
 npm run lint            # 检查写法
 npm run lint:fix        # 顺手修可自动修的
-npm test                # jsdom 回归，当前 217 条断言
+npm test                # jsdom 回归，当前 225 条断言
 npm run bump -- minor "这次改了什么"   # 版本号一次写齐：脚本、兜底常量、package.json、lock、CHANGELOG
 npm run version:check   # 只校验四处版本是否一致，不一致退出码非 0
 ```
 
 规则只有几条硬约束：`@eslint/js` recommended 全套、`no-multi-spaces`（对齐的行尾注释只能有一个空格）、`no-empty` 放行空 `catch`、`no-var`、`no-unused-vars` 不追究未用参数。篡改猴注入的全局（`GM_getValue` 等）在 `eslint.config.mjs` 里按 `@grant` 列表声明，浏览器全局取 `globals.browser`。
 
-`npm test` 跑的是 [`tools/block.test.cjs`](tools/block.test.cjs)：用 jsdom 把整份脚本装进一个假页面，喂假存储与假菜单，断言开关行为、各类卡片的标记（含彩票题材「只统计不动页面」与万象 / 万达 / 万一 反例）、屏蔽匹配、双存储键与索引自愈、分档轮询、导出/导入/加密的字段校验，以及版本号是否齐平（脚本 `@version`、兜底常量、`package.json`、`package-lock.json`、CHANGELOG）。每条结果以 `PASS` / `FAIL` 开头，有失败时退出码非 0。它不覆盖真实浏览器里的渲染与篡改猴菜单外观——那部分仍要在 Edge 上手动看一眼。
+`npm test` 跑的是 [`tools/block.test.cjs`](tools/block.test.cjs)：用 jsdom 把整份脚本装进一个假页面，喂假存储与假菜单，断言开关行为、各类卡片的标记（含彩票题材「只统计不动页面」、手动屏蔽落名单、万象 / 万达 / 万一 反例）、屏蔽匹配、双存储键与索引自愈、分档轮询、导出/导入/加密的字段校验，以及版本号是否齐平（脚本 `@version`、兜底常量、`package.json`、`package-lock.json`、CHANGELOG）。每条结果以 `PASS` / `FAIL` 开头，有失败时退出码非 0。它不覆盖真实浏览器里的渲染与篡改猴菜单外观——那部分仍要在 Edge 上手动看一眼。
 
 版本号不要手改：跑 `npm run bump`，它会把五处一次写完并自检；`npm run version:check` 可单独校验。
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         B站首页卡片翻转与UP屏蔽
 // @namespace    https://github.com/mrchenguozheng/bili-flip
-// @version      1.5.0
+// @version      1.6.0
 // @license      MIT
 // @homepageURL  https://github.com/mrchenguozheng/bili-flip
 // @supportURL   https://github.com/mrchenguozheng/bili-flip/issues
@@ -387,6 +387,8 @@
   let lottoCand = new Set();
   let lottoTopicN = 0;
   let lottoScoredN = 0;
+  /** 候选卡上的 uid / 名字 / 标题，只给菜单里那几行手动屏蔽用 */
+  let lottoList = [];
 
   /* ---- 诊断（只给维护者看：菜单里一行状态，控制台只认调试参数） ---- */
   let shapeHits = 0; // 本轮靠形状兜底认出的卡片数
@@ -436,6 +438,7 @@
     hitsFlip = new Set();
     hitsBlock = new Set();
     lottoCand = new Set();
+    lottoList = [];
   }
 
   /* 统一收集：两类卡片合集一次处理。
@@ -569,7 +572,7 @@
   const TAGS = DEFAULT_TAGS.slice(); // 固定表，运行期不再增删
   /** 版本号取管理器读到的 @version，缺失时回落本文件的常量 */
   const SCRIPT_VERSION =
-    (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '1.5.0';
+    (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '1.6.0';
   const TAG_SCHEMA_V = 2; // 标签描述结构的版本，改字段含义或调整标签集合时才 +1
 
   /** 导出用的标签描述：短名 → 显示写法 + 它收编了哪些近义说法。
@@ -877,7 +880,8 @@
   /** 只收集候选并分项计数：返回的 Set 不参与 paint，卡片属性一个都不改 */
   function scanLottoCards() {
     const set = new Set();
-    const out = { set, topic: 0, scored: 0 };
+    const list = [];
+    const out = { set, list, topic: 0, scored: 0 };
     if (!isHomeFeed()) return out;
     const take = (card, how) => {
       if (set.has(card)) return;
@@ -888,6 +892,7 @@
       const r = lottoScore(s.title, s.up);
       if (!r.hit) return;
       set.add(card);
+      list.push({ card, uid: cardUid(card), name: s.up, title: s.title });
       if (r.topic) out.topic += 1; else out.scored += 1;
       note('lotto', how + ' score=' + r.score + ' ' + r.why, card);
     };
@@ -1046,6 +1051,40 @@
     saveBlock();
     buildMenu();
     applyNow();
+  }
+
+  /** 首页手动屏蔽一张彩票候选卡：判定不自动，点这一行才算数。
+      取不到 uid 就不猜（只提示去播放页手动勾理由），宁可不屏也不误屏。 */
+  function blockLottoCard(item) {
+    if (!item || !item.card || !item.card.isConnected) {
+      alert('这张卡已经被信息流换掉了，重新扫一次再点。');
+      return;
+    }
+    const uid = item.uid || cardUid(item.card);
+    // 卡片被信息流复用（B 站不换节点、只换内容）时 uid 会变：宁可让人重开菜单，也不拿旧行屏错人
+    const now = cardUid(item.card);
+    if (uid && now && now !== uid) {
+      alert('这张卡已经换成别的视频了，重开菜单再点。');
+      return;
+    }
+    if (!uid) {
+      alert('这张卡没取到 UP 的 uid。\n点进播放页，用菜单里的「屏蔽理由」手动勾。');
+      return;
+    }
+    if (isBlocked(uid)) {
+      alert('这个 UP 已经在名单里了。');
+      return;
+    }
+    const a = item.card.querySelector('a[href*="/video/BV"]');
+    const m = ((a && (a.getAttribute('href') || '')) || '').match(/BV[0-9A-Za-z]+/);
+    const e = addBlock({ uid, name: item.name, bvid: m ? m[0] : '', title: item.title, tags: [] });
+    if (!e) { alert('没能加入名单。'); return; }
+    alert('已加入首页屏蔽名单：' + (item.name || uid) + '\n' +
+      '回首页，他发的卡片会左右翻转并禁止点击。\n' +
+      '要给这个 UP 补理由，点进任一条他的视频，在菜单里勾。');
+    // addBlock 里先建菜单再重扫，计数还是旧的：这里按新名单再建一次，
+    // 免得行尾写着「本页 6 张」而那张卡已经进了屏蔽档
+    buildMenu();
   }
 
   function entryOf(uid) {
@@ -1491,6 +1530,7 @@
     // 彩票题材只统计：不 paint、不落标记，放最后是因为它读 MARK 避开别的档已认领的卡
     const lt = scanLottoCards();
     lottoCand = lt.set;
+    lottoList = lt.list;
     lottoTopicN = lt.topic;
     lottoScoredN = lt.scored;
 
@@ -1625,6 +1665,8 @@
   const MENU_IDS = [];
   const BOX_OFF = '⬜ ';
   const BOX_ON = '✅ '
+  /** 菜单里最多列几条彩票候选：再长就没人往下翻了，剩下的走播放页手动 */
+  const LOTTO_MENU_MAX = 8;
 
   /** 翻转类生效时用方向图标代替勾，一眼就能看出朝哪翻；
       没生效时仍用原来的 ⬜（禁止点击那几行没有方向，继续用 ✅）
@@ -1660,7 +1702,17 @@
     // A2. 彩票题材只统计，不落标记：这一行是纯展示，点它没有任何反应。
     // 数字由 statKeyNow() 驱动刷新；分项明细只在 ?bbm=debug 里给，不给标题
     if (isHomeFeed()) {
-      reg('🎯 彩票题材候选：本页 ' + lottoCand.size + ' 张（只统计，不处理）', () => {});
+      reg('🎯 彩票题材候选：本页 ' + lottoCand.size + ' 张（只统计，不自动处理）', () => {});
+      // A3. 手动屏蔽：一条候选一行，点了才把那个 UP 加进名单；不点就永远不处理
+      lottoList.slice(0, LOTTO_MENU_MAX).forEach((it, i) => {
+        const head = '🚫 屏蔽彩票候选 ' + (i + 1) + '/' + lottoCand.size + '：';
+        const nm = clip(it.name || it.uid || '未取到UP', 14);
+        const tt = it.title ? '《' + clip(it.title, 20) + '》' : '（无标题）';
+        reg(head + nm + ' ' + tt, () => blockLottoCard(it));
+      });
+      if (lottoList.length > LOTTO_MENU_MAX) {
+        reg('…另有 ' + (lottoList.length - LOTTO_MENU_MAX) + ' 张候选没列（菜单太长），进播放页手动勾理由', () => {});
+      }
     }
 
     // B. UP 这一行是纯展示：点它没有任何反应，加/解全靠下面的理由标签
