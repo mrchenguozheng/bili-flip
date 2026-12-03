@@ -140,7 +140,7 @@ const CARD = (uid, name) =>
     log(env.win.document.querySelector('.bili-video-card').getAttribute('data-bbm') === null, '搜索页不翻转');
   }
 
-  /* ---------------- 1c. 彩票题材：标题 + UP 名判定，翻转 + 禁点 ---------------- */
+  /* ---------------- 1c. 彩票题材：只扫描计数，不落标记、不动页面 ---------------- */
   {
     const L = (uid, up, title) =>
       '<div class="bili-video-card">' +
@@ -153,7 +153,7 @@ const CARD = (uid, name) =>
       L('1002', '中国福彩', '双色球第2026101期开奖结果') +   // 开奖公告，不给豁免
       L('1003', '胖哥刮刮乐公益', '奥德彪刮刮乐中奖10万') +  // 彩站号
       L('1004', '泓小蓝', '双色球2026101期杀号100%命中') +   // 杀号流水线
-      L('1005', '兄弟说球', '可跟单') +                     // 不写彩票，靠账号垂类
+      L('1005', '兄弟说球', '可跟单') +                     // 不写彩票，靠账号垂类加权
       L('1006', '舜舜雷儿冲冲冲', '10万一箱刮刮乐整箱测评') + // 金额万 + 题材
       L('1007', '万象城官方', '万象城今日开业10万平') +       // 词内万 + 数量万
       L('1008', '电影观察', '万达影城票房破10万') +          // 词内万 + 金额万，相抵
@@ -163,18 +163,15 @@ const CARD = (uid, name) =>
     const env = boot({ url: 'https://www.bilibili.com/', html, store: {} });
     await sleep(200);
     const cards = env.win.document.querySelectorAll('.bili-video-card');
-    const at = (i) => cards[i].getAttribute('data-bbm');
-    const hit = [0, 1, 2, 3, 4, 5].map(at);
-    log(hit.every((v) => v === 'lotto'), '彩票题材：六条正例全部进档', hit.join(','));
-    const pass = [6, 7, 8, 9].map(at);
-    log(pass.every((v) => v === null), '万象 / 万达 / 单术语 / 万一 都不进档', pass.map((v) => v || 'null').join(','));
-    log(cards[0].getAttribute('data-bbm-lock') === '1', '彩票题材默认禁止点击');
-    log(!env.menu(/^⬜ 首页彩票题材：正常显示/), '彩票题材默认开启');
-    log(!!env.menu(/^↔️ 首页彩票题材：左右翻转（本页 6 张）$/), '菜单计数只算真正进档的 6 张',
-      (env.menu(/首页彩票题材：左右翻转/) || {}).label);
-    log(!!env.menu(/^✅ 首页彩票题材：禁止点击（本页 6 张）$/), '禁点单独一档且计数一致');
+    const attrs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+      .map((i) => (cards[i].getAttribute('data-bbm') || '') + '/' + (cards[i].getAttribute('data-bbm-lock') || ''));
+    log(attrs.every((v) => v === '/'), '彩票题材不改任何卡片的属性', attrs.join(','));
+    log(!!env.menu(/^🎯 彩票题材候选：本页 6 张（只统计，不处理）$/), '菜单只报候选数，共 6 张',
+      (env.menu(/彩票题材候选/) || {}).label);
+    log(!env.menu(/首页彩票题材：/), '没有彩票题材的翻转 / 禁点开关');
+    log(!env.menu(/^✅ 首页彩票题材/), '菜单里彩票题材不可点成任何处理动作');
 
-    // 已在屏蔽名单里的卡归 block，不被彩票档抢走（一张卡只归一类，计数不重复）
+    // 已在屏蔽名单里的卡不重复计入候选（那张卡本身仍按名单翻转）
     const e2 = boot({
       url: 'https://www.bilibili.com/',
       html: '<body>' + L('2001', '彩鹰追梦', '双色球26113期金丹04老鹰大底杀号') + '</body>',
@@ -182,38 +179,10 @@ const CARD = (uid, name) =>
     });
     await sleep(200);
     const c2 = e2.win.document.querySelector('.bili-video-card');
-    log(c2.getAttribute('data-bbm') === 'block', '名单里的彩票号归 block，不归 lotto', c2.getAttribute('data-bbm'));
-    log(!!e2.menu(/^↔️ 首页彩票题材：左右翻转（本页 0 张）$/), '叠加时彩票档不重复计数');
+    log(c2.getAttribute('data-bbm') === 'block', '名单里的彩票号只走屏蔽名单', c2.getAttribute('data-bbm'));
+    log(!!e2.menu(/^🎯 彩票题材候选：本页 0 张（只统计，不处理）$/), '不重复统计已屏蔽的卡');
 
-    // 两档分开：只锁不翻 / 只翻不锁
-    const e3 = boot({
-      url: 'https://www.bilibili.com/',
-      html: '<body>' + L('3001', '冀时新闻', '刮刮乐中了100万') + '</body>',
-      store: { 'bbm:settings': { lotto: false, lottoLock: true } },
-    });
-    await sleep(200);
-    const c3 = e3.win.document.querySelector('.bili-video-card');
-    log(c3.getAttribute('data-bbm') === null && c3.getAttribute('data-bbm-lock') === '1', '关掉翻转仍禁止点击');
-
-    const e4 = boot({
-      url: 'https://www.bilibili.com/',
-      html: '<body>' + L('3002', '冀时新闻', '刮刮乐中了100万') + '</body>',
-      store: { 'bbm:settings': { lotto: true, lottoLock: false } },
-    });
-    await sleep(200);
-    const c4 = e4.win.document.querySelector('.bili-video-card');
-    log(c4.getAttribute('data-bbm') === 'lotto' && c4.getAttribute('data-bbm-lock') === null, '关掉禁点仍左右翻转');
-
-    // 脏设置不炸：旧版本存的八档对象里没有 lotto 键，按默认开
-    const e5 = boot({
-      url: 'https://www.bilibili.com/',
-      html: '<body>' + L('3003', '冀时新闻', '刮刮乐中了100万') + '</body>',
-      store: { 'bbm:settings': { ad: false } },
-    });
-    await sleep(200);
-    log(e5.win.document.querySelector('.bili-video-card').getAttribute('data-bbm') === 'lotto', '旧设置对象缺 lotto 键时按默认开');
-
-    // 调试模式只报数量，不回显标题
+    // 调试模式只报数量与分项，不回显标题
     const e6 = boot({
       url: 'https://www.bilibili.com/?bbm=debug',
       html: '<body>' + L('3004', '冀时新闻', '刮刮乐中了100万') + '</body>',
@@ -221,7 +190,9 @@ const CARD = (uid, name) =>
     });
     await sleep(200);
     const out6 = e6.allLogs();
-    log(out6.includes('彩票题材命中'), 'debug：报出彩票题材命中数');
+    log(out6.includes('彩票候选'), 'debug：报出彩票候选数');
+    log(out6.includes('彩票题材直判') && out6.includes('彩票加权兜底'), 'debug：报出题材直判 / 加权兜底分项');
+    log(out6.includes('彩票题材直判":1') && out6.includes('彩票加权兜底":0'), 'debug：单张题材卡算题材直判，不算加权兜底');
     log(!out6.includes('刮刮乐'), 'debug：不回显彩票标题');
   }
 
@@ -250,10 +221,10 @@ const CARD = (uid, name) =>
     log(!!env.menu(/^✅ 首页广告位：禁止点击（本页 \d+ 张）$/), '广告卡点击：同一类别名 + 另一种状态');
     const flips = labels.filter((l) => /^(↕️|↔️) /.test(l));
     const checks = labels.filter((l) => /^✅ 首页/.test(l));
-    log(flips.length === 5 && checks.length === 5, '五档翻转用方向图标、五档禁点仍用 ✅',
+    log(flips.length === 4 && checks.length === 4, '四档翻转用方向图标、四档禁点仍用 ✅',
       flips.length + '/' + checks.length);
     log(flips.filter((l) => /↕️/.test(l)).length === 1, '只有广告位是 ↕️', flips.join(' | '));
-    log(labels.filter((l) => /（本页 \d+ 张）$/.test(l)).length === 10, '十档开关每行都写本页命中数',
+    log(labels.filter((l) => /（本页 \d+ 张）$/.test(l)).length === 8, '八档开关每行都写本页命中数',
       labels.filter((l) => /（本页 \d+ 张）$/.test(l)).length + '');
     log(!env.menu(/全部开启|全部关闭/), '没有全局一键开关');
     log(!env.menu(/新增标签|删除标签/), '菜单里不再有新增/删除标签');

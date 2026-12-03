@@ -48,7 +48,8 @@ tampermonkey/
 
 菜单文案同样是约定，改之前先问：
 
-- 十档开关一行一条，行首图标即状态：翻转生效 `↕️`（广告位）/ `↔️`（推荐位、直播位、屏蔽 UP、彩票题材）；禁止点击生效 `✅`；关掉一律 `⬜`（全角，不要换成 `[ ]` / `_` 之类）。
+- 八档开关一行一条，行首图标即状态：翻转生效 `↕️`（广告位）/ `↔️`（推荐位、直播位、屏蔽 UP）；禁止点击生效 `✅`；关掉一律 `⬜`（全角，不要换成 `[ ]` / `_` 之类）。
+- 彩票题材是**只统计**的一行：`🎯 彩票题材候选：本页 N 张（只统计，不处理）`，写死在 `buildMenu()` 的 A2，纯展示、点了没反应，不受 `DEFAULTS` 驱动。不要给它做成开关，也不要把命中卡片标成 `lotto`——首页没有简介与标签，凭标题 + UP 名自动处理会误伤官媒正常新闻。
 - 每行行尾固定 `（本页 N 张）`：N 是这一档**此刻实际作用在几张卡上**，数属性（`data-bbm` / `data-bbm-lock`）而不是数集合，所以开关一关数字必然归零。开着而 N=0 表示“本页没有这类卡”，不是出错。别把这个后缀去掉，也别改成百分比或“已生效”这种模糊说法。
 - UP 行是**纯展示**，点了不该有反应；未屏蔽写「UP：张三；要屏蔽就点下面的理由」，已屏蔽写「⛔ 已屏蔽该UP：张三（第一条理由）」，只说第一条。
 - 十项标签固定，菜单里没有新增 / 删除入口；存储与导出用短名，菜单显示 `TAG_SHOW` 的展开写法。
@@ -63,8 +64,8 @@ tampermonkey/
 | 选择器 | `MARK='data-bbm'`、`LOCK='data-bbm-lock'`、`CARD`、`CARD_WRAP`、`LIVE_CARD`、`FLOOR_TITLE` | 选择器随 B 站改版失效；各类卡片各留兜底路径 |
 | 形状兜底 | `VIDEO_LINK`、`LIVE_LINK`、`SHAPE_DEPTH`、`SHAPE_MAX_LINKS`、`SHAPE_MAX_ANCHORS`、`SHAPE_MAX_IMAGES`、`SHAPE_MAX_TEXT`、`isChrome()`、`shapeCardFrom(seed, linkSel)`、`shapeAdCardFrom()`、`cardClassMissing()` | 只在首页且「有视频链接但零 `CARD`」时启用；判定是“同类链接 ≤3、整层链接 ≤5、图片 ≤3、有 img、文字 ≤200”，顶栏/页头/导航直接排除。任一条放宽都会出现整排甚至整页被翻 |
 | 调度器 | `tasks` / `every()` / `arm()` / `fire()` / `bind()` | 全页只有一个 `setTimeout`；`document.hidden` 暂停、切回补跑；任务抛错不影响其它任务 |
-| 扫描 | `paint()`、`collectAdCards()`、`collectFlipCards()`、`collectBlockCards()`、`collectLottoCards()`、`scanGuarded()`、`shutDown()`、`diagState()`、`countOf()`、`statKeyNow()`、`fingerprint()`、`note()` | 用 Set 差集做增量；连续三次抛错会摘掉全部标记把页面还给 B 站；`shapeHits` 每轮重置，`diagKey` 只分四档；每个扫描轮次结束前把十档计数拼成 `statKey`，变了才置 `menuDirty`；`note()` 只在 `DEBUG` 下收集样本（每类上限 3 条），`fingerprint()` 只取 `tag + 前三个 class`。彩票档必须最后 paint，它靠读 `MARK` 判断卡片有没有被别的档认领，一张卡只归一类 |
-| 彩票判定 | `LOTTO_TOPIC`、`LOTTO_TERM`、`LOTTO_LINE`、`LOTTO_UPBIZ`、`WAN_FIXED`、`WAN_QTY`、`wanScore()`、`lottoScore()`、`cardTexts()` | 只看标题 + UP 名，首页拿不到简介；题材词直判、其余凑 4 分；不给官媒/开奖公告/销量数据/反诈提示豁免；单字「中」不作条件；「万」必须三分类且先挖数字万再找固定词；`LOTTO_TERM` 的 `g` 不能省（省了只算第一个术语） |
+| 扫描 | `paint()`、`collectAdCards()`、`collectFlipCards()`、`collectBlockCards()`、`scanGuarded()`、`shutDown()`、`diagState()`、`countOf()`、`statKeyNow()`、`fingerprint()`、`note()` | 用 Set 差集做增量；连续三次抛错会摘掉全部标记把页面还给 B 站；`shapeHits` 每轮重置，`diagKey` 只分四档；每个扫描轮次结束前把八档计数 + 彩票候选数拼成 `statKey`，变了才置 `menuDirty`；`note()` 只在 `DEBUG` 下收集样本（每类上限 3 条），`fingerprint()` 只取 `tag + 前三个 class` |
+| 彩票统计 | `LOTTO_TOPIC`、`LOTTO_TERM`、`LOTTO_LINE`、`LOTTO_UPBIZ`、`WAN_FIXED`、`WAN_QTY`、`wanScore()`、`lottoScore()`、`cardTexts()`、`scanLottoCards()` | **只统计不处理**：结果进 `lottoCand` / `lottoTopicN` / `lottoScoredN`，不传给 `paint()`，卡片属性一个都不改；只看标题 + UP 名，首页拿不到简介；题材词直判、其余凑 4 分仅用于口径统一；不给官媒/开奖公告/销量数据/反诈提示豁免；单字「中」不作条件；「万」必须三分类且先挖数字万再找固定词；`LOTTO_TERM` 的 `g` 不能省（省了只算第一个术语） |
 | 观察者 | `observer` + `relevant()` + `schedule()` | 只认 `CARD` / `CARD_WRAP` 子树内的 `childList` 与 `class` / `href` 变化，140ms 合批 |
 | 名单存储 | `BLOCK_KEY='bbm:blocked'`、`UIDS_KEY='bbm:blocked:uids'`、`storeGet/storeSet`、`refreshBlock()`、`readUids()`、`saveBlock()` | 索引是缓存：写整份后必须回写索引；索引缺失/损坏退回读整份 |
 | 分档轮询 | `blockPollMs()`、`blockPoll()` | ≤1k 3s、≤5k 10s、≤20k 30s、其余 60s；只读索引，集合真变了才重扫并重画菜单 |
@@ -100,11 +101,11 @@ npm run lint
 npm test
 ```
 
-- 基线：`node --check` 通过、`npm run lint` **0 问题**、`npm test` **220 PASS / 0 FAIL**。
+- 基线：`node --check` 通过、`npm run lint` **0 问题**、`npm test` **217 PASS / 0 FAIL**。
 - 回归就是仓库里的 `tools/block.test.cjs`：jsdom 把整份脚本跑起来，喂假存储 / 假菜单 / 假 prompt，覆盖开关、翻转换算、屏蔽匹配、双存储键与索引自愈、分档轮询、导出/导入/加密、A/B 双形态（老类名 DOM 与“类名全换只剩形状”的 DOM）、`?bbm=debug` 静默性、菜单「本页 N 张」计数。断言以 `PASS` / `FAIL` 开头，失败时退出码非 0。
 - 加断言就照现有风格在后面续一组：`log(条件, '断言名', '补充值')`，别改已有断言名，方便对比历史基线。
 - ESLint 只约束 `tampermonkey/*.user.js`；`tools/` 是 Node 脚本，不在 lint 范围，写它时按 Node 习惯来（`require`、`fs`、`__dirname`）。
-- 改逻辑必须让 `npm test` 仍是 220 PASS（新增断言则同步更新本文件与 README 里的数字）；只改注释或文档时跑前两条即可。
+- 改逻辑必须让 `npm test` 仍是 217 PASS（新增断言则同步更新本文件与 README 里的数字）；只改注释或文档时跑前两条即可。
 - 验证“装了却不生效”的经典三连：篡改猴「允许的站点」是否含 `www.bilibili.com`；地址是否是首页 `/` 或 `/index.html`；文件是不是从 jsDelivr 装的（raw 是 `text/plain`，不会触发安装）。
 
 ## 6. 发布流程
@@ -150,4 +151,5 @@ npm run version:check                        # 只校验，不一致退出码非
 - 文档、注释、提交信息一律中文；README 后半保持 English 段落与中文段对应。
 - 提交信息用一句话说清“改了什么、为什么”，前缀沿用 `chore:` / `docs:` / `feat:` / `fix:`，一次提交只做一件事。
 - 拿不准菜单文案、图标、口令规则这类“用户看得见”的细节时，先问再改；拿不准 B 站选择器时，宁可加兜底路径也不要只留一条。
+
 
