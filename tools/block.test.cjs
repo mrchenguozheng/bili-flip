@@ -240,7 +240,8 @@ const CARD = (uid, name) =>
     await sleep(3400);
 
     const rows = env.menus.filter((x) => /^屏蔽理由：/.test(x.label)).map((x) => x.label);
-    log(rows.length === 9, '标签固定 9 行', String(rows.length));
+    log(rows.length === 10, '标签固定 10 行', String(rows.length));
+    log(rows.some((l) => l.indexOf('冒名顶替') !== -1), '「冒名顶替」在理由列表里');
     log(rows[rows.length - 2].indexOf('其他') !== -1 && rows[rows.length - 1].indexOf('不再关注') !== -1,
       '「其他」在倒数第二、「不再关注」在最后', rows.slice(-2).join(' | '));
     log(!rows.some((l) => /（空）|自定义/.test(l)), '没有自定义标签入口');

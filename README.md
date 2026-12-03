@@ -66,7 +66,7 @@ https://cdn.jsdelivr.net/gh/mrchenguozheng/bili-flip@1.0.0/tampermonkey/bilibili
 
 ## 使用
 
-入口全部在 Tampermonkey 的菜单里：点浏览器工具栏上的篡改猴图标，选本脚本，菜单项按顺序是八档开关、UP 行、九项屏蔽理由、名单维护四项。
+入口全部在 Tampermonkey 的菜单里：点浏览器工具栏上的篡改猴图标，选本脚本，菜单项按顺序是八档开关、UP 行、十项屏蔽理由、名单维护四项。
 
 ### 八档开关
 
@@ -98,9 +98,9 @@ https://cdn.jsdelivr.net/gh/mrchenguozheng/bili-flip@1.0.0/tampermonkey/bilibili
 - 最上面那行只显示状态，点它没有任何反应：`⛔ 已屏蔽该UP：张三（恰饭广告）`（名字后只写第一条理由）或 `UP：张三；要屏蔽就点下面的理由`。
 - 只按 uid 判定，名字仅用于显示。
 
-### 标签（固定九项）
+### 标签（固定十项）
 
-`恰饭广告 / 标题党 / 内容注水 / 搬运抄袭 / 引战带节奏 / 情绪营销 / 伪科普 / 其他 / 不再关注`
+`恰饭广告 / 标题党 / 内容注水 / 搬运抄袭 / 引战带节奏 / 情绪营销 / 伪科普 / 冒名顶替 / 其他 / 不再关注`
 
 菜单里显示展开写法（括号内是收编的近义说法），存储与导出用短名。表外标签（旧存档里的、导入文件里的）一律折叠成「其他」。没有新增 / 删除标签的入口。
 
@@ -183,7 +183,7 @@ https://cdn.jsdelivr.net/gh/mrchenguozheng/bili-flip@1.0.0/tampermonkey/bilibili
 npm install
 npm run lint            # 检查写法
 npm run lint:fix        # 顺手修可自动修的
-npm test                # jsdom 回归，当前 206 条断言
+npm test                # jsdom 回归，当前 207 条断言
 npm run bump -- minor "这次改了什么"   # 版本号一次写齐：脚本、兜底常量、package.json、lock、CHANGELOG
 npm run version:check   # 只校验四处版本是否一致，不一致退出码非 0
 ```

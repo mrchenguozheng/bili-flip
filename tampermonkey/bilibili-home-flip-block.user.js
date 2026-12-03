@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         B站首页卡片翻转与UP屏蔽
 // @namespace    https://github.com/mrchenguozheng/bili-flip
-// @version      1.2.0
+// @version      1.3.0
 // @license      MIT
 // @homepageURL  https://github.com/mrchenguozheng/bili-flip
 // @supportURL   https://github.com/mrchenguozheng/bili-flip/issues
@@ -53,7 +53,7 @@
  * 屏蔽名单
  *   判定只看 uid；name / bvid / title / tags 是"回头查为什么屏蔽"的线索。
  *   bvid 只存纯号，URL 上的 ?spm_id_from= / vd_source= 等追踪参数一格不进本地。
- *   标签表写死九项，勾中任一理由即入名单，取消最后一项即移出；
+ *   标签表写死十项，勾中任一理由即入名单，取消最后一项即移出；
  *   表外标签（存档里的、导入文件里的）一律折叠成「其他」。
  *   清空会先自动备份一份含标签的名单，备份没发出去就取消清空。
  *
@@ -534,7 +534,7 @@
    * ------------------------------------------------------- */
   const BLOCK_KEY = 'bbm:blocked';
   const UIDS_KEY = 'bbm:blocked:uids'; // 轮询只读这一行，整份名单是低频读
-  /** 标签表是写死的：预设 8 个 + 「其他」兜底。没有自定义标签，理由只能在菜单里勾 */
+  /** 标签表是写死的：预设 9 个 + 「其他」兜底。没有自定义标签，理由只能在菜单里勾 */
   const TAG_LEN = 16; // 单个标签最长（存和导出的都是短名）
   const TAG_MAX = 6; // 一条最多几个标签
   const FALLBACK_TAG = '其他'; // 说过头了、或旧数据/导入文件里出现表外标签，都归到这里
@@ -546,7 +546,8 @@
        搬运抄袭（洗稿 / 不标源 / AI）
        引战带节奏（蹭热度 / 蹭事故 / 删评）
        情绪营销（卖惨 / 焦虑 / 剧本）
-       伪科普（断章取义 / 无出处） */
+       伪科普（断章取义 / 无出处）
+       冒名顶替（冒充官方 / 品牌 / 他人身份） */
   const TAG_SHOW = {
     '恰饭广告': '恰饭广告（软广 / 暗广 / 恰烂钱 / 带货）',
     '标题党': '标题党（封面 / 标题不符 / 悬疑）',
@@ -555,13 +556,14 @@
     '引战带节奏': '引战带节奏（蹭热度 / 蹭事故 / 删评）',
     '情绪营销': '情绪营销（卖惨 / 焦虑 / 剧本）',
     '伪科普': '伪科普（断章取义 / 无出处）',
+    '冒名顶替': '冒名顶替（冒充官方 / 品牌 / 他人身份）',
   };
-  const DEFAULT_TAGS = ['恰饭广告', '标题党', '内容注水', '搬运抄袭', '引战带节奏', '情绪营销', '伪科普', '其他', '不再关注'];
+  const DEFAULT_TAGS = ['恰饭广告', '标题党', '内容注水', '搬运抄袭', '引战带节奏', '情绪营销', '伪科普', '冒名顶替', '其他', '不再关注'];
   const TAGS = DEFAULT_TAGS.slice(); // 固定表，运行期不再增删
   /** 版本号取管理器读到的 @version，缺失时回落本文件的常量 */
   const SCRIPT_VERSION =
-    (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '1.2.0';
-  const TAG_SCHEMA_V = 1; // 标签描述结构的版本，改字段含义时才 +1
+    (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) || '1.3.0';
+  const TAG_SCHEMA_V = 2; // 标签描述结构的版本，改字段含义或调整标签集合时才 +1
 
   /** 导出用的标签描述：短名 → 显示写法 + 它收编了哪些近义说法。
       纯描述，不影响判定 */
